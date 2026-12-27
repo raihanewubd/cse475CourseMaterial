@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network Design Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a lab bench. Left column is what the student sets (dataset, network),
+   right column is what the network shows back (surface, verdict, loss, neurons). One column on phones. */
+:root{
+  --bg:#F2F4F7; --panel:#FFFFFF; --ink:#17202B; --muted:#5A6777; --line:#D4DAE2;
+  --accent:#0E7C6B; --accent-ink:#FFFFFF;
+  --c0:#E07A1F; --c1:#2B78D0; --mid:#F1F3F6;
+  --good:#1F8A4C; --warn:#A96300; --bad:#C0392B;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#10151B; --panel:#18202A; --ink:#E6EBF1; --muted:#95A2B1; --line:#2C3745;
+    --accent:#3CC5AE; --accent-ink:#06221D;
+    --c0:#F0933A; --c1:#4C9BEF; --mid:#1D2631;
+    --good:#4CC27D; --warn:#E3A23B; --bad:#F0705F;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#10151B; --panel:#18202A; --ink:#E6EBF1; --muted:#95A2B1; --line:#2C3745;
+  --accent:#3CC5AE; --accent-ink:#06221D;
+  --c0:#F0933A; --c1:#4C9BEF; --mid:#1D2631;
+  --good:#4CC27D; --warn:#E3A23B; --bad:#F0705F;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5}
+main{max-width:1440px;margin:0 auto;padding:20px 16px 40px;display:flex;flex-direction:column;gap:16px}
+header h1{font-size:24px;font-weight:600;margin:0 0 4px;text-wrap:balance}
+header p{margin:0;color:var(--muted);max-width:62ch}
+.grid{display:grid;grid-template-columns:1fr;gap:16px;align-items:start}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+@media (min-width:700px){.grid{grid-template-columns:1fr 1fr}.col{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;align-items:start}}
+@media (min-width:1240px){.grid{grid-template-columns:320px 1fr 1fr}.col{grid-column:auto;display:flex;align-items:stretch}}
+section{max-width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+h2{font-size:15px;font-weight:600;margin:0;display:flex;align-items:center;gap:8px}
+.num{font-family:var(--mono);font-size:12px;width:22px;height:22px;border-radius:50%;border:1px solid var(--ink);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:7px 12px;cursor:pointer}
+button:hover{border-color:var(--muted)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600;min-width:92px}
+button:disabled{opacity:.4;cursor:not-allowed}
+.question{margin:0;padding:10px 12px;background:var(--mid);border-radius:7px;font-size:14px}
+.question b{font-weight:600}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+label{font-size:13px;color:var(--muted)}
+select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:6px 8px}
+input[type=range]{flex:1;min-width:120px;accent-color:var(--accent)}
+.layers{display:flex;flex-direction:column;gap:8px}
+.layer{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px}
+.stack{display:flex;flex-direction:column;gap:16px;min-width:0}
+.lname{font-size:14px;white-space:nowrap}
+.stepper{display:flex;align-items:center;gap:6px}
+.stepper button{width:34px;height:34px;padding:0;font-size:18px;line-height:1}
+.stepper output{font-family:var(--mono);width:26px;text-align:center;font-variant-numeric:tabular-nums}
+.del{padding:6px 10px;font-size:13px}
+.empty{font-size:13px;color:var(--muted);margin:0}
+pre{margin:0;font-family:var(--mono);font-size:13px;background:var(--mid);border-radius:7px;padding:10px 12px;overflow-x:auto;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.surfacewrap{display:flex;flex-direction:column;gap:8px;align-items:stretch}
+canvas{display:block;width:100%;border-radius:7px}
+#surface,#surface3d{border:1px solid var(--line)}
+#surface3d{touch-action:none;cursor:grab}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
+figure{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+figcaption{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.views{justify-content:center}
+.views button{padding:4px 9px;font-size:12px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted);justify-content:center}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.d0{background:var(--c0)} .d1{background:var(--c1)}
+.ring{width:10px;height:10px;border-radius:50%;display:inline-block;border:2px solid var(--muted)}
+.ln{width:18px;height:0;border-top:2px solid var(--ink);display:inline-block}
+.ln.dash{border-top-style:dashed}
+.ln.tr{border-color:var(--accent)} .ln.te{border-color:var(--muted);border-top-style:dashed}
+.controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:8px}
+.stat{border:1px solid var(--line);border-radius:7px;padding:7px 9px}
+.stat small{display:block;font-size:11px;color:var(--muted)}
+.stat b{font-family:var(--mono);font-weight:500;font-size:15px;font-variant-numeric:tabular-nums}
+.verdict{border:1px solid var(--line);border-left:5px solid var(--muted);border-radius:7px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.verdict .pill{align-self:flex-start;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:99px;border:1px solid currentColor;color:var(--muted)}
+.verdict p{margin:0;font-size:14px;max-width:65ch}
+.verdict .best{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.verdict.good{border-left-color:var(--good)} .verdict.good .pill{color:var(--good)}
+.verdict.warn{border-left-color:var(--warn)} .verdict.warn .pill{color:var(--warn)}
+.verdict.bad{border-left-color:var(--bad)} .verdict.bad .pill{color:var(--bad)}
+.note{font-size:13px;color:var(--muted);margin:0;max-width:65ch}
+.scroll{overflow-x:auto}
+#bricks svg{display:block;width:100%;max-width:320px;margin:0 auto}
+#bricks text{font-family:var(--mono);font-size:13px;fill:var(--ink)}
+#bricks .hid{fill:var(--c1);fill-opacity:.22;stroke:var(--c1)}
+#bricks .out{fill:var(--c0);fill-opacity:.25;stroke:var(--c0)}
+#bricks .inp{fill:var(--mid);stroke:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Network Design Lab</h1>
+  <p>Pick a dataset, then find the smallest network that separates the two classes. The dataset fixes the inputs and the output. The hidden layers are your design.</p>
+</header>
+
+<div class="grid">
+  <div class="col">
+    <section aria-labelledby="h-data">
+      <h2 id="h-data"><span class="num">1</span>Look at the dataset</h2>
+      <div class="chips" id="chips" role="group" aria-label="Dataset"></div>
+      <p class="question" id="question"></p>
+      <div class="row">
+        <label for="noise">Noise</label>
+        <input type="range" id="noise" min="0" max="1" step="0.05" value="0.2">
+      </div>
+    </section>
+
+    <section aria-labelledby="h-net">
+      <h2 id="h-net"><span class="num">2</span>Design the hidden layers</h2>
+      <div class="layers" id="layers"></div>
+      <div><button id="addLayer">Add hidden layer</button></div>
+      <div class="row">
+        <label for="act">Hidden activation</label>
+        <select id="act">
+          <option value="tanh">tanh</option>
+          <option value="relu">ReLU</option>
+          <option value="sigmoid">sigmoid</option>
+          <option value="linear">linear (none)</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="lr">Learning rate</label>
+        <select id="lr">
+          <option value="0.003">0.003</option>
+          <option value="0.01">0.01</option>
+          <option value="0.03" selected>0.03</option>
+          <option value="0.1">0.1</option>
+          <option value="0.5">0.5</option>
+        </select>
+      </div>
+      <div id="bricks" role="img" aria-label="Layers drawn as stacked bricks"></div>
+      <p class="note">Read it bottom to top. Each stud is one output of that layer. A brick only fits if the studs below match its inputs.</p>
+      <pre id="code" aria-label="Network as code"></pre>
+    </section>
+  </div>
+
+    <section aria-labelledby="h-train">
+      <h2 id="h-train"><span class="num">3</span>Train, then read the picture</h2>
+      <div class="surfacewrap">
+        <div class="pair">
+          <figure>
+            <figcaption>Flat</figcaption>
+            <canvas id="surface" role="img" aria-label="Decision surface with data points"></canvas>
+          </figure>
+          <figure>
+            <figcaption>3D</figcaption>
+            <canvas id="surface3d" role="img" aria-label="Prediction surface as 3D bars"></canvas>
+            <div class="chips views" id="views" role="group" aria-label="3D view angle">
+              <button data-p="top">Top</button>
+              <button data-p="side">Side</button>
+              <button data-p="bottom">Bottom</button>
+            </div>
+          </figure>
+        </div>
+        <div class="legend">
+          <span><i class="dot d0"></i>class 0</span>
+          <span><i class="dot d1"></i>class 1</span>
+          <span><i class="dot" style="background:var(--muted)"></i>training point</span>
+          <span><i class="ring"></i>test point (flat only)</span>
+        </div>
+        <p class="note">Drag the 3D plot in any direction to rotate it, or use Top, Side and Bottom. Bar height is the prediction p. Each dot sits at its target height, 1 at the top and 0 on the floor, or on its bar when the bar is taller. From below the bars are drawn hollow so you can see the surface from underneath.</p>
+      </div>
+      <div class="controls">
+        <button class="primary" id="run">Train</button>
+        <button id="step10">Step ×10</button>
+        <button id="reset">Reset weights</button>
+      </div>
+      <div class="stats">
+        <div class="stat"><small>Step</small><b id="s-step">0</b></div>
+        <div class="stat"><small>Train loss</small><b id="s-trl">–</b></div>
+        <div class="stat"><small>Test loss</small><b id="s-tel">–</b></div>
+        <div class="stat"><small>Train accuracy</small><b id="s-tra">–</b></div>
+        <div class="stat"><small>Test accuracy</small><b id="s-tea">–</b></div>
+      </div>
+    </section>
+
+    <div class="stack">
+    <section aria-labelledby="h-in">
+      <h2 id="h-in"><span class="num">4</span>See what each neuron learned</h2>
+      <p class="note">Each square is one neuron's output over the whole input plane. A first-layer neuron can only draw one straight cut. Later layers combine cuts into corners and curves.</p>
+      <div class="scroll"><canvas id="netc" role="img" aria-label="Network diagram with one activation map per neuron"></canvas></div>
+      <div class="legend">
+        <span><i class="ln"></i>positive weight</span>
+        <span><i class="ln dash"></i>negative weight</span>
+        <span>thicker line = larger weight</span>
+      </div>
+    </section>
+    <section aria-labelledby="h-fit">
+      <h2 id="h-fit"><span class="num">5</span>Check the fit</h2>
+      <div class="verdict" id="verdict" aria-live="polite">
+        <span class="pill" id="v-pill"></span>
+        <p id="v-body"></p>
+        <span class="best" id="v-best"></span>
+      </div>
+      <canvas id="loss" role="img" aria-label="Loss over training steps"></canvas>
+      <div class="legend">
+        <span><i class="ln tr"></i>train loss</span>
+        <span><i class="ln te"></i>test loss</span>
+      </div>
+    </section>
+    </div>
+</div>
+
+<p class="note">Training uses the Adam optimiser on 160 points and checks on 80 held-out points. The output neuron is a sigmoid with cross-entropy loss. These are 2-input toy problems, chosen because the whole input space fits in one picture.</p>
+</main>
+
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id);};
+
+/* ---------- random ---------- */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function gauss(r){var u=0;while(u===0)u=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*r());}
+
+/* ---------- datasets ---------- */
+var DATA={
+  blobs:{name:'Two blobs',q:'Could one straight line separate these? If so, do you need a hidden layer at all?',
+    gen:function(r,i,nz){var l=i%2,c=l?0.5:-0.5,s=0.2+nz*0.3;return[c+gauss(r)*s,c+gauss(r)*s,l];}},
+  xor:{name:'XOR',q:'One straight line cannot do this. How many lines would?',
+    gen:function(r,i,nz){var x=r()*2-1,y=r()*2-1;if(Math.abs(x)<0.1)x=x<0?-0.1:0.1;if(Math.abs(y)<0.1)y=y<0?-0.1:0.1;
+      var l=x*y>0?1:0;return[x+gauss(r)*nz*0.22,y+gauss(r)*nz*0.22,l];}},
+  ring:{name:'Ring',q:'How many straight cuts does it take to fence in the centre?',
+    gen:function(r,i,nz){var l=i%2,rad=l?0.68+0.27*r():0.4*Math.sqrt(r()),a=2*Math.PI*r();
+      return[rad*Math.cos(a)+gauss(r)*nz*0.22,rad*Math.sin(a)+gauss(r)*nz*0.22,l];}},
+  moons:{name:'Two moons',q:'The boundary has to bend. How many straight cuts make one smooth bend?',
+    gen:function(r,i,nz){var l=i%2,t=Math.PI*r(),s=0.04+nz*0.22,x,y;
+      if(l){x=0.5-Math.cos(t);y=0.25-Math.sin(t);}else{x=Math.cos(t)-0.5;y=Math.sin(t)-0.25;}
+      return[x*0.75+gauss(r)*s,y*0.75+gauss(r)*s,l];}},
+  spiral:{name:'Spiral',q:'One wide layer struggles here. What changes when you add a second layer?',
+    gen:function(r,i,nz){var l=i%2,t=r(),rad=0.1+0.85*t,a=1.5*2*Math.PI*t+l*Math.PI,s=0.015+nz*0.12;
+      return[rad*Math.cos(a)+gauss(r)*s,rad*Math.sin(a)+gauss(r)*s,l];}}
+};
+var NPTS=240,NTRAIN=160,DOM=1.25;
+
+/* ---------- state ---------- */
+var state={data:'ring',noise:0.2,hidden:[2],act:'tanh',lr:0.03};
+var train=[],test=[],net=[],step=0,hist=[],running=false,raf=0,best={};
+var in0=new Float64Array(2);
+var G=40,TG=10,P=new Float64Array(G*G),thumbs=[];
+var m={trl:NaN,tel:NaN,tra:NaN,tea:NaN};
+
+function makeData(){
+  var r=mulberry32(12345+Object.keys(DATA).indexOf(state.data)*977),pts=[],i;
+  for(i=0;i<NPTS;i++)pts.push(DATA[state.data].gen(r,i,state.noise));
+  for(i=pts.length-1;i>0;i--){var j=Math.floor(r()*(i+1)),t=pts[i];pts[i]=pts[j];pts[j]=t;}
+  train=pts.slice(0,NTRAIN);test=pts.slice(NTRAIN);
+}
+
+/* ---------- network ---------- */
+function sizes(){return[2].concat(state.hidden,[1]);}
+function nParams(){var s=sizes(),n=0;for(var l=1;l<s.length;l++)n+=s[l-1]*s[l]+s[l];return n;}
+function initNet(){
+  var s=sizes();net=[];
+  for(var l=1;l<s.length;l++){
+    var nin=s[l-1],nout=s[l],std=Math.sqrt((state.act==='relu'?2:1)/nin),W=new Float64Array(nin*nout);
+    for(var k=0;k<W.length;k++)W[k]=gauss(Math.random)*std;
+    net.push({nin:nin,nout:nout,W:W,b:new Float64Array(nout),a:new Float64Array(nout),
+      gW:new Float64Array(nin*nout),gb:new Float64Array(nout),
+      mW:new Float64Array(nin*nout),vW:new Float64Array(nin*nout),mb:new Float64Array(nout),vb:new Float64Array(nout),
+      d:new Float64Array(nout)});
+  }
+  step=0;hist=[];
+}
+function act(z){switch(state.act){case'tanh':return Math.tanh(z);case'relu':return z>0?z:0;case'sigmoid':return 1/(1+Math.exp(-z));default:return z;}}
+function dact(a){switch(state.act){case'tanh':return 1-a*a;case'relu':return a>0?1:0;case'sigmoid':return a*(1-a);default:return 1;}}
+function forward(x,y){
+  in0[0]=x;in0[1]=y;var prev=in0,L=net.length;
+  for(var l=0;l<L;l++){var Ly=net[l],no=Ly.nout,ni=Ly.nin;
+    for(var j=0;j<no;j++){var z=Ly.b[j];for(var i=0;i<ni;i++)z+=prev[i]*Ly.W[i*no+j];
+      Ly.a[j]=(l===L-1)?1/(1+Math.exp(-z)):act(z);}
+    prev=Ly.a;}
+  return prev[0];
+}
+function trainStep(){
+  var L=net.length,l,i,j,k,n=train.length;
+  for(l=0;l<L;l++){net[l].gW.fill(0);net[l].gb.fill(0);}
+  for(k=0;k<n;k++){
+    var p=forward(train[k][0],train[k][1]);
+    net[L-1].d[0]=p-train[k][2];
+    for(l=L-1;l>=0;l--){var Ly=net[l],no=Ly.nout,ni=Ly.nin,prevA=l>0?net[l-1].a:in0;
+      for(j=0;j<no;j++){var dj=Ly.d[j];Ly.gb[j]+=dj;for(i=0;i<ni;i++)Ly.gW[i*no+j]+=prevA[i]*dj;}
+      if(l>0){var pd=net[l-1].d;for(i=0;i<ni;i++){var sum=0;for(j=0;j<no;j++)sum+=Ly.W[i*no+j]*Ly.d[j];pd[i]=sum*dact(prevA[i]);}}
+    }
+  }
+  step++;
+  var b1=0.9,b2=0.999,c1=1-Math.pow(b1,step),c2=1-Math.pow(b2,step),lr=state.lr;
+  for(l=0;l<L;l++){var Y=net[l];
+    for(k=0;k<Y.W.length;k++){var g=Y.gW[k]/n;Y.mW[k]=b1*Y.mW[k]+(1-b1)*g;Y.vW[k]=b2*Y.vW[k]+(1-b2)*g*g;
+      Y.W[k]-=lr*(Y.mW[k]/c1)/(Math.sqrt(Y.vW[k]/c2)+1e-8);}
+    for(k=0;k<Y.b.length;k++){var gb=Y.gb[k]/n;Y.mb[k]=b1*Y.mb[k]+(1-b1)*gb;Y.vb[k]=b2*Y.vb[k]+(1-b2)*gb*gb;
+      Y.b[k]-=lr*(Y.mb[k]/c1)/(Math.sqrt(Y.vb[k]/c2)+1e-8);}
+  }
+}
+function evalSet(set){
+  var loss=0,ok=0;
+  for(var k=0;k<set.length;k++){var p=forward(set[k][0],set[k][1]),y=set[k][2];
+    var q=Math.min(1-1e-7,Math.max(1e-7,p));loss-=y?Math.log(q):Math.log(1-q);if((p>0.5?1:0)===y)ok++;}
+  return{loss:loss/set.length,acc:ok/set.length};
+}
+function measure(record){
+  var a=evalSet(train),b=evalSet(test);m.trl=a.loss;m.tra=a.acc;m.tel=b.loss;m.tea=b.acc;
+  if(record){hist.push({s:step,tr:a.loss,te:b.loss});
+    if(hist.length>600){var h=[];for(var i=0;i<hist.length;i+=2)h.push(hist[i]);hist=h;}}
+}
+function computeGrid(){
+  var L=net.length,l,j;thumbs=[];
+  for(l=0;l<L;l++){var arr=[];for(j=0;j<net[l].nout;j++)arr.push(new Float64Array(TG*TG));thumbs.push(arr);}
+  var q=G/TG;
+  for(var gy=0;gy<G;gy++){var y=DOM-(gy+0.5)/G*2*DOM;
+    for(var gx=0;gx<G;gx++){var x=-DOM+(gx+0.5)/G*2*DOM;
+      P[gy*G+gx]=forward(x,y);
+      if(gx%q===0&&gy%q===0){var ti=(gy/q)*TG+gx/q;for(l=0;l<L;l++)for(j=0;j<net[l].nout;j++)thumbs[l][j][ti]=net[l].a[j];}
+    }}
+}
+
+/* ---------- theme ---------- */
+var T={};
+function hex(v){v=v.trim().replace('#','');if(v.length===3)v=v[0]+v[0]+v[1]+v[1]+v[2]+v[2];return[parseInt(v.slice(0,2),16),parseInt(v.slice(2,4),16),parseInt(v.slice(4,6),16)];}
+function readTheme(){var cs=getComputedStyle(document.documentElement);
+  ['c0','c1','mid','ink','muted','line','panel','accent'].forEach(function(k){T[k]=hex(cs.getPropertyValue('--'+k));});}
+function rgb(c,a){return a===undefined?'rgb('+c[0]+','+c[1]+','+c[2]+')':'rgba('+c[0]+','+c[1]+','+c[2]+','+a+')';}
+function mix(a,b,t){return[Math.round(a[0]+(b[0]-a[0])*t),Math.round(a[1]+(b[1]-a[1])*t),Math.round(a[2]+(b[2]-a[2])*t)];}
+function valColor(v,strength){v=Math.min(1,Math.max(0,v));var t=Math.abs(2*v-1)*strength;return rgb(mix(T.mid,v<0.5?T.c0:T.c1,t));}
+
+/* ---------- drawing ---------- */
+function fit(c,h){var w=c.clientWidth,d=window.devicePixelRatio||1;c.width=Math.round(w*d);c.height=Math.round(h*d);c.style.height=h+'px';
+  var g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);return{g:g,w:w,h:h};}
+var view={theta:0.65,phi:0.52},drag=null;
+function draw3D(){
+  var c=$('surface3d'),w=c.clientWidth,o=fit(c,w),g=o.g,N=20,q=G/N,S=w*0.33,Hh=w*0.3;
+  var ct=Math.cos(view.theta),st=Math.sin(view.theta),sp=Math.sin(view.phi),cp=Math.cos(view.phi),below=view.phi<0;
+  var cx=w/2,cy=w/2+0.5*Hh*cp,gx,gy,k,a,b,rad=w<220?2.4:3.4;
+  g.fillStyle=rgb(T.panel);g.fillRect(0,0,w,w);
+  function pr(u,v,z){var xr=u*ct-v*st,yr=u*st+v*ct;return[cx+xr*S,cy-yr*S*sp-z*Hh*cp,yr];}
+  function quad(p1,p2,p3,p4,fill){g.beginPath();g.moveTo(p1[0],p1[1]);g.lineTo(p2[0],p2[1]);g.lineTo(p3[0],p3[1]);g.lineTo(p4[0],p4[1]);g.closePath();
+    if(fill){g.fillStyle=fill;g.fill();}g.stroke();}
+  g.strokeStyle=rgb(T.line);g.lineWidth=1;
+  quad(pr(-1,-1,0),pr(1,-1,0),pr(1,1,0),pr(-1,1,0),below?null:rgb(T.mid));
+  var items=[];
+  for(gy=0;gy<N;gy++)for(gx=0;gx<N;gx++){var p=0;for(a=0;a<q;a++)for(b=0;b<q;b++)p+=P[(gy*q+a)*G+gx*q+b];p/=q*q;
+    var u0=-1+gx*2/N,v0=1-(gy+1)*2/N;items.push({t:0,u:u0,v:v0,p:p,d:pr(u0+1/N,v0+1/N,0)[2]});}
+  for(k=0;k<train.length;k++){var u=train[k][0]/DOM,v=train[k][1]/DOM;if(Math.abs(u)>1||Math.abs(v)>1)continue;
+    var pp=forward(train[k][0],train[k][1]);items.push({t:1,u:u,v:v,l:train[k][2],z:Math.max(train[k][2],pp),d:pr(u,v,0)[2]-0.12});}
+  items.sort(function(x,y){return y.d-x.d;});
+  var cs=2/N;
+  items.forEach(function(it){
+    if(it.t){var s=pr(it.u,it.v,it.z);g.beginPath();g.arc(s[0],s[1],rad,0,6.3);g.fillStyle=rgb(it.l?T.c1:T.c0);g.fill();
+      g.lineWidth=1.2;g.strokeStyle=rgb(T.panel);g.stroke();return;}
+    var z=Math.max(0.015,it.p),col=mix(T.mid,it.p<0.5?T.c0:T.c1,Math.abs(2*it.p-1)*0.9);
+    var cn=[[it.u,it.v],[it.u+cs,it.v],[it.u+cs,it.v+cs],[it.u,it.v+cs]],sides=[],e;
+    for(e=0;e<4;e++){var A=cn[e],B=cn[(e+1)%4];sides.push({a:A,b:B,d:pr((A[0]+B[0])/2,(A[1]+B[1])/2,0)[2]});}
+    sides.sort(function(x,y){return x.d-y.d;});
+    g.lineWidth=0.5;g.strokeStyle=rgb(T.panel,0.4);
+    function side(sd,shade){quad(pr(sd.a[0],sd.a[1],0),pr(sd.b[0],sd.b[1],0),pr(sd.b[0],sd.b[1],z),pr(sd.a[0],sd.a[1],z),rgb(mix(col,T.ink,shade)));}
+    function top(shade){quad(pr(cn[0][0],cn[0][1],z),pr(cn[1][0],cn[1][1],z),pr(cn[2][0],cn[2][1],z),pr(cn[3][0],cn[3][1],z),rgb(mix(col,T.ink,shade)));}
+    if(below){top(0.1);side(sides[3],0.3);side(sides[2],0.2);}
+    else{side(sides[1],0.3);side(sides[0],0.16);top(0);}
+  });
+  g.fillStyle=rgb(T.muted);g.font='11px "IBM Plex Mono",monospace';g.textAlign='center';
+  var l1=pr(0,-1.22,0),l2=pr(-1.22,0,0);g.fillText('input 1',l1[0],l1[1]+4);g.fillText('input 2',l2[0],l2[1]+4);
+}
+function drawSurface(){
+  draw3D();
+  var c=$('surface'),w=c.clientWidth,o=fit(c,w),g=o.g,cell=w/G,gy,gx,k;
+  for(gy=0;gy<G;gy++)for(gx=0;gx<G;gx++){g.fillStyle=valColor(P[gy*G+gx],0.5);g.fillRect(gx*cell-0.3,gy*cell-0.3,cell+0.6,cell+0.6);}
+  g.strokeStyle=rgb(T.ink,0.12);g.lineWidth=1;g.beginPath();g.moveTo(w/2,0);g.lineTo(w/2,w);g.moveTo(0,w/2);g.lineTo(w,w/2);g.stroke();
+  function pos(p){return[(p[0]+DOM)/(2*DOM)*w,(DOM-p[1])/(2*DOM)*w];}
+  for(k=0;k<test.length;k++){var q=pos(test[k]);g.beginPath();g.arc(q[0],q[1],w<220?2.3:3.4,0,6.3);g.fillStyle=rgb(T.panel);g.fill();
+    g.lineWidth=2;g.strokeStyle=rgb(test[k][2]?T.c1:T.c0);g.stroke();}
+  for(k=0;k<train.length;k++){var r=pos(train[k]);g.beginPath();g.arc(r[0],r[1],w<220?2.5:3.6,0,6.3);g.fillStyle=rgb(train[k][2]?T.c1:T.c0);g.fill();
+    g.lineWidth=1;g.strokeStyle=rgb(T.panel);g.stroke();}
+  g.fillStyle=rgb(T.muted);g.font='11px "IBM Plex Mono",monospace';g.fillText('input 1 →',w-66,w-6);
+  g.save();g.translate(12,66);g.rotate(-Math.PI/2);g.fillText('input 2 →',0,0);g.restore();
+}
+function drawLoss(){
+  var o=fit($('loss'),130),g=o.g,w=o.w,h=o.h,pl=34,pr=46,pt=8,pb=18,i;
+  g.clearRect(0,0,w,h);g.font='11px "IBM Plex Mono",monospace';
+  var ymax=0.8;for(i=0;i<hist.length;i++){if(isFinite(hist[i].tr))ymax=Math.max(ymax,hist[i].tr);if(isFinite(hist[i].te))ymax=Math.max(ymax,hist[i].te);}
+  ymax=Math.min(3,Math.ceil(ymax*5)/5);
+  var xmax=Math.max(100,step);
+  function X(s){return pl+s/xmax*(w-pl-pr);}function Y(v){return pt+(1-Math.min(v,ymax)/ymax)*(h-pt-pb);}
+  [0,ymax/2,ymax].forEach(function(v){g.strokeStyle=rgb(T.line);g.lineWidth=1;g.beginPath();g.moveTo(pl,Y(v));g.lineTo(w-pr,Y(v));g.stroke();
+    g.fillStyle=rgb(T.muted);g.textAlign='right';g.fillText(v.toFixed(1),pl-6,Y(v)+4);});
+  g.textAlign='left';g.fillText('step 0',pl,h-4);g.textAlign='right';g.fillText('step '+xmax,w-pr,h-4);
+  if(!hist.length)return;
+  function line(key,col,dash){g.strokeStyle=col;g.lineWidth=2;g.setLineDash(dash);g.beginPath();
+    for(var i=0;i<hist.length;i++){var x=X(hist[i].s),y=Y(hist[i][key]);if(i)g.lineTo(x,y);else g.moveTo(x,y);}g.stroke();g.setLineDash([]);
+    var e=hist[hist.length-1];g.fillStyle=col;g.beginPath();g.arc(X(e.s),Y(e[key]),3.2,0,6.3);g.fill();return e;}
+  var a=line('te',rgb(T.muted),[5,4]),b=line('tr',rgb(T.accent),[]);
+  var ya=Y(a.te),yb=Y(b.tr);if(Math.abs(ya-yb)<12){if(ya<yb){ya-=6;yb+=6;}else{ya+=6;yb-=6;}}
+  g.textAlign='left';g.fillStyle=rgb(T.muted);g.fillText(isFinite(a.te)?a.te.toFixed(2):'–',w-pr+7,ya+4);
+  g.fillStyle=rgb(T.accent);g.fillText(isFinite(b.tr)?b.tr.toFixed(2):'–',w-pr+7,yb+4);
+}
+function drawNet(){
+  var s=sizes(),cols=s.length,maxN=Math.max.apply(null,s),S=30,rowH=S+9,c=$('netc');
+  c.style.minWidth=(cols*64)+'px';
+  var h=maxN*rowH+30,o=fit(c,h),g=o.g,w=o.w,pad=10;g.clearRect(0,0,w,h);
+  function nx(ci){return pad+ci*(w-2*pad-S)/(cols-1);}
+  function ny(ci,i){return 4+(maxN-s[ci])*rowH/2+i*rowH;}
+  var l,i,j;
+  for(l=0;l<net.length;l++){var Ly=net[l],mx=1e-9;for(i=0;i<Ly.W.length;i++)mx=Math.max(mx,Math.abs(Ly.W[i]));
+    for(i=0;i<Ly.nin;i++)for(j=0;j<Ly.nout;j++){var wv=Ly.W[i*Ly.nout+j],r=Math.abs(wv)/mx;
+      g.strokeStyle=rgb(T.ink,0.18+0.6*r);g.lineWidth=0.5+2.6*r;g.setLineDash(wv<0?[4,3]:[]);
+      g.beginPath();g.moveTo(nx(l)+S,ny(l,i)+S/2);g.lineTo(nx(l+1),ny(l+1,j)+S/2);g.stroke();}}
+  g.setLineDash([]);
+  var cs=S/TG;
+  function thumb(x,y,fn){for(var ty=0;ty<TG;ty++)for(var tx=0;tx<TG;tx++){g.fillStyle=valColor(fn(tx,ty),0.95);g.fillRect(x+tx*cs,y+ty*cs,cs+0.4,cs+0.4);}
+    g.strokeStyle=rgb(T.ink,0.55);g.lineWidth=1;g.strokeRect(x+0.5,y+0.5,S-1,S-1);}
+  thumb(nx(0),ny(0,0),function(tx){return tx/(TG-1);});
+  thumb(nx(0),ny(0,1),function(tx,ty){return 1-ty/(TG-1);});
+  for(l=0;l<net.length;l++)for(j=0;j<net[l].nout;j++){(function(arr,last){
+    var mxa=1e-9;for(var k=0;k<arr.length;k++)mxa=Math.max(mxa,Math.abs(arr[k]));
+    thumb(nx(l+1),ny(l+1,j),function(tx,ty){var v=arr[ty*TG+tx];
+      if(last||state.act==='sigmoid')return v;if(state.act==='tanh')return(v+1)/2;return 0.5+0.5*v/mxa;});
+  })(thumbs[l][j],l===net.length-1);}
+  g.fillStyle=rgb(T.muted);g.font='11px "IBM Plex Mono",monospace';
+  for(var ci=0;ci<cols;ci++){var lab=ci===0?'inputs':ci===cols-1?'output':'layer '+ci;
+    g.textAlign=ci===0?'left':ci===cols-1?'right':'center';
+    g.fillText(lab,ci===0?nx(0):ci===cols-1?nx(ci)+S:nx(ci)+S/2,h-6);}
+}
+
+/* ---------- verdict ---------- */
+function pct(v){return isFinite(v)?Math.round(v*100)+'%':'–';}
+function verdict(){
+  var pill,body,cls='',s=sizes();
+  var old=null;for(var i=hist.length-1;i>=0;i--){if(hist[i].s<=step-400){old=hist[i];break;}}
+  var plateau=old&&(old.tr-m.trl)/Math.max(old.tr,1e-9)<0.03;
+  if(step===0){pill='Not trained';body='Press Train. The surface behind the points is the network’s current guess, and at step 0 it is random.';}
+  else if(!isFinite(m.trl)){cls='bad';pill='Diverged';body='The loss blew up. Lower the learning rate and press Reset weights.';}
+  else if(m.tea>=0.95&&m.tra>=0.95){cls='good';pill='Solved';
+    body='Test accuracy '+pct(m.tea)+' with '+nParams()+' parameters. Now shrink it: remove a neuron, retrain, and see if it still passes. A good design is the smallest one that works.';
+    var key=state.data;if(!best[key]||nParams()<best[key].n)best[key]={n:nParams(),s:'['+s.join(', ')+']'};}
+  else if(m.tra>0.93&&m.tra-m.tea>0.07){cls='warn';pill='Overfitting';
+    body='Train accuracy '+pct(m.tra)+' but test accuracy '+pct(m.tea)+'. The surface is wrapping around individual training points, noise included. Remove neurons or a layer, or lower the noise.';}
+  else if(!plateau){pill='Still learning';body='The loss is still falling at step '+step+'. Do not judge a design yet. Wait until the loss curve goes flat.';}
+  else if(m.tra>=0.95){cls='warn';pill='Close';
+    body='Test accuracy '+pct(m.tea)+'. With this much noise the two classes overlap, so some points cannot be separated by any network. Lower the noise before adding capacity.';}
+  else{cls='bad';pill='Underfitting';
+    if(state.hidden.length===0)body='The loss is flat at '+pct(m.tra)+' train accuracy. With no hidden layer the boundary is one straight line, and this data needs more than that. Add a hidden layer.';
+    else if(state.act==='linear')body='The loss is flat at '+pct(m.tra)+' train accuracy. With linear activation every layer is a straight-line map, so the whole stack still draws one line however many layers you add. Switch to tanh or ReLU.';
+    else if(state.hidden[0]<8)body='The loss is flat at '+pct(m.tra)+' train accuracy. The boundary has fewer bends than the data. In panel 4 each first-layer neuron draws one straight cut: count how many cuts this dataset needs, then add neurons. If the count already looks right, press Reset weights once, because a bad starting point can stall too.';
+    else body='The loss is flat at '+pct(m.tra)+' train accuracy and the first layer is already wide. Add another hidden layer so later neurons can combine the cuts into curves.';}
+  $('verdict').className='verdict '+cls;$('v-pill').textContent=pill;$('v-body').textContent=body;
+  var b=best[state.data];$('v-best').textContent=b?'Smallest network that solved '+DATA[state.data].name+' so far: sizes = '+b.s+', '+b.n+' parameters':'';
+}
+
+/* ---------- UI ---------- */
+function renderLayers(){
+  var box=$('layers'),html='';
+  if(!state.hidden.length)html='<p class="empty">No hidden layers. The two inputs connect straight to the output.</p>';
+  state.hidden.forEach(function(n,l){
+    html+='<div class="layer"><span class="lname">Hidden '+(l+1)+'</span><div class="stepper">'+
+      '<button data-a="dec" data-l="'+l+'" aria-label="Remove a neuron from hidden layer '+(l+1)+'"'+(n<=1?' disabled':'')+'>−</button>'+
+      '<output>'+n+'</output>'+
+      '<button data-a="inc" data-l="'+l+'" aria-label="Add a neuron to hidden layer '+(l+1)+'"'+(n>=8?' disabled':'')+'>+</button>'+
+      '</div><button class="del" data-a="del" data-l="'+l+'" aria-label="Remove hidden layer '+(l+1)+'">Remove</button></div>';});
+  box.innerHTML=html;$('addLayer').disabled=state.hidden.length>=3;
+  var s=sizes(),ls=[];for(var i=1;i<s.length;i++)ls.push('Layer('+s[i-1]+', '+s[i]+')');
+  var rows=s.length,RH=42,H=rows*RH+4,svg='<svg viewBox="0 0 300 '+H+'" xmlns="http://www.w3.org/2000/svg">';
+  for(var r=0;r<rows;r++){
+    var top=H-(r+1)*RH,studs=s[r],cls=r===0?'inp':r===rows-1?'out':'hid',sw=Math.min(20,260/studs-6);
+    for(var k=0;k<studs;k++){var cx=10+280*(k+0.5)/studs;
+      svg+='<rect class="'+cls+'" x="'+(cx-sw/2).toFixed(1)+'" y="'+top+'" width="'+sw.toFixed(1)+'" height="9" rx="2" stroke-width="1.5"/>';}
+    svg+='<rect class="'+cls+'" x="10" y="'+(top+8)+'" width="280" height="'+(RH-8)+'" rx="4" stroke-width="1.5"/>';
+    svg+='<text x="150" y="'+(top+8+(RH-8)/2+5)+'" text-anchor="middle">'+(r===0?'2 inputs':'Layer('+s[r-1]+', '+s[r]+')')+'</text>';
+  }
+  $('bricks').innerHTML=svg+'</svg>';
+  $('code').textContent='sizes = ['+s.join(', ')+']\n'+ls.join(' → ')+'\n'+nParams()+' parameters';
+}
+function renderChips(){
+  var html='';Object.keys(DATA).forEach(function(k){html+='<button data-d="'+k+'" aria-pressed="'+(k===state.data)+'">'+DATA[k].name+'</button>';});
+  $('chips').innerHTML=html;$('question').innerHTML='<b>Ask yourself:</b> '+DATA[state.data].q;
+}
+function renderStats(){
+  $('s-step').textContent=step;
+  $('s-trl').textContent=isFinite(m.trl)?m.trl.toFixed(3):'–';$('s-tel').textContent=isFinite(m.tel)?m.tel.toFixed(3):'–';
+  $('s-tra').textContent=pct(m.tra);$('s-tea').textContent=pct(m.tea);
+}
+function redraw(){computeGrid();drawSurface();drawLoss();drawNet();renderStats();verdict();}
+function setRunning(v){running=v;$('run').textContent=v?'Pause':'Train';if(v&&!raf)raf=requestAnimationFrame(tick);}
+function tick(){
+  raf=0;if(!running)return;
+  for(var i=0;i<8;i++)trainStep();
+  measure(true);redraw();
+  if(step>=8000||!isFinite(m.trl)){setRunning(false);return;}
+  raf=requestAnimationFrame(tick);
+}
+function rebuild(newData){
+  if(newData)makeData();
+  initNet();measure(true);renderLayers();redraw();
+}
+
+$('chips').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;state.data=b.dataset.d;renderChips();rebuild(true);});
+$('noise').addEventListener('input',function(){state.noise=+this.value;rebuild(true);});
+$('layers').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var l=+b.dataset.l,a=b.dataset.a;
+  if(a==='inc'&&state.hidden[l]<8)state.hidden[l]++;else if(a==='dec'&&state.hidden[l]>1)state.hidden[l]--;else if(a==='del')state.hidden.splice(l,1);
+  rebuild(false);});
+$('addLayer').addEventListener('click',function(){if(state.hidden.length<3){state.hidden.push(4);rebuild(false);}});
+$('act').addEventListener('change',function(){state.act=this.value;rebuild(false);});
+$('lr').addEventListener('change',function(){state.lr=+this.value;});
+$('run').addEventListener('click',function(){setRunning(!running);});
+$('step10').addEventListener('click',function(){for(var i=0;i<10;i++)trainStep();measure(true);redraw();});
+$('reset').addEventListener('click',function(){rebuild(false);});
+
+$('views').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var p=b.dataset.p;
+  if(p==='top'){view.theta=0;view.phi=Math.PI/2;}else if(p==='side'){view.theta=0.65;view.phi=0.14;}else{view.theta=0.65;view.phi=-0.6;}
+  draw3D();});
+(function(){var c=$('surface3d');
+  c.addEventListener('pointerdown',function(e){drag={x:e.clientX,y:e.clientY,t:view.theta,p:view.phi};try{c.setPointerCapture(e.pointerId);}catch(err){}});
+  c.addEventListener('pointermove',function(e){if(!drag)return;view.theta=drag.t+(e.clientX-drag.x)*0.01;
+    view.phi=Math.min(Math.PI/2,Math.max(-1.35,drag.p+(e.clientY-drag.y)*0.01));draw3D();});
+  function end(){drag=null;}c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);})();
+
+var rz=0;window.addEventListener('resize',function(){clearTimeout(rz);rz=setTimeout(function(){drawSurface();drawLoss();drawNet();},120);});
+function themeChanged(){readTheme();drawSurface();drawLoss();drawNet();}
+new MutationObserver(themeChanged).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+if(window.matchMedia)window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',themeChanged);
+
+/* ---------- start: open on a design that is visibly too small ---------- */
+readTheme();renderChips();makeData();initNet();renderLayers();measure(true);
+for(var k=0;k<800;k++){trainStep();if(k%8===7)measure(true);}
+redraw();
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){drawSurface();drawLoss();drawNet();});
+})();
+</script>
+</body>
+</html>
